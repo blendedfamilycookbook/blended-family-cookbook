@@ -1980,19 +1980,19 @@ Add vegetables and sauté for 10 minutes." class="w-full px-3.5 py-2 rounded-xl 
         dateContributed: newRecipe.dateContributed
       };
 
-      const response = await fetch(API_URL, {
+      await fetch(API_URL, {
         method: "POST",
+        mode: "no-cors",
+        headers: {
+          "Content-Type": "text/plain;charset=utf-8"
+        },
         body: JSON.stringify(payload)
       });
-
-      if (!response.ok) {
-        throw new Error("Failed to save recipe to Google Sheets");
-      }
 
       recipes = [newRecipe, ...recipes];
       populateContributors();
       renderGrid();
-      await loadRecipes();
+      setTimeout(() => { loadRecipes(); }, 1500);
     }
 
     function showToast(msg) {
