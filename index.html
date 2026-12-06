@@ -450,7 +450,8 @@
                 ${badgesHtml}
               </div>
               <h2 class="font-serif text-xl font-bold text-ink leading-snug">${escapeHtml(r.title)}</h2>
-              <p class="text-xs font-medium text-terracotta mt-1">By ${escapeHtml(r.contributor)}${r.dateContributed ? ` • ${escapeHtml(r.dateContributed)}` : ""}</p> <p class="text-sm text-muted mt-3 line-clamp-3">${escapeHtml(r.description \vert{}\vert{} `${r.ingredients.length} ingredients • Click to view full recipe & cooking checklist.`)}</p>
+              <p class="text-xs font-medium text-terracotta mt-1">By ${escapeHtml(r.contributor)}${r.dateContributed ? ` • ${escapeHtml(r.dateContributed)}` : ""}</p>
+              <p class="text-sm text-muted mt-3 line-clamp-3">${escapeHtml(r.description || `${r.ingredients.length} ingredients • Click to view full recipe & cooking checklist.`)}</p>
             </div>
 
             <div class="mt-5 pt-3.5 border-t border-stone-100 flex items-center justify-between text-xs text-muted">
@@ -492,4 +493,162 @@
       const times = [
         { label: "Prep Time", val: r.prepTime || "—" },
         { label: "Cook Time", val: r.cookTime || "—" },
-        { label
+        { label: "Servings", val: r.servings || "—" },
+        { label: "Ingredients", val: `${r.ingredients.length} items` }
+      ];
+      document.getElementById("modalTimesBar").innerHTML = times.map(t => `
+        <div class="bg-parchment/70 rounded-xl p-2.5 border border-stone-200/70">
+          <div class="text-[11px] uppercase tracking-wider text-muted font-semibold">${t.label}</div>
+          <div class="text-sm font-bold text-ink mt-0.5">${escapeHtml(t.val)}</div>
+        </div>
+      `).join("");
+
+      const ingList = document.getElementById("modalIngredients");
+      ingList.innerHTML = r.ingredients.map((ing, idx) => `
+        <li class="flex items-start gap-2.5">
+          <input id="ing-${idx}" type="checkbox" class="mt-1 rounded border-stone-300 text-terracotta focus:ring-terracotta cursor-pointer" />
+          <label for="ing-${idx}" class="cursor-pointer select-none leading-snug">${escapeHtml(ing)}</label>
+        </li>
+      `).join("");
+
+      ingList.querySelectorAll("input[type='checkbox']").forEach(cb => {
+        cb.addEventListener("change", () => {
+          const label = cb.nextElementSibling;
+          label.classList.toggle("ingredient-checked", cb.checked);
+        });
+      });
+
+      document.getElementById("modalInstructions").innerHTML = r.instructions.map(step => `
+        <li class="pl-1 leading-relaxed">${escapeHtml(step)}</li>
+      `).join("");
+
+      const notesBox = document.getElementById("modalNotesBox");
+      const notesList = document.getElementById("modalNotes");
+      if (r.notes && r.notes.length > 0) {
+        notesList.innerHTML = r.notes.map(n => `<li>${escapeHtml(n)}</li>`).join("");
+        notesBox.classList.remove("hidden");
+      } else {
+        notesBox.classList.add("hidden");
+      }
+
+      document.getElementById("recipeModal").classList.remove("hidden");
+      document.body.classList.add("overflow-hidden");
+    }
+
+    function closeRecipeModal() {
+      document.getElementById("recipeModal").classList.add("hidden");
+      document.body.classList.remove("overflow-hidden");
+    }
+
+    function resetAllFilters() {
+      selectedCategory = "All";
+      selectedContributor = "All";
+      searchQuery = "";
+      document.getElementById("searchInput").value = "";
+      document.getElementById("contributorSelect").value = "All";
+      renderCategories();
+      renderGrid();
+    }
+
+    function exportUpdatedHtml() {
+      try {
+        const currentHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+        const blob = new Blob([currentHtml], { type: "text/html;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "index.html";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("Downloaded index.html!");
+      } catch (err) {
+        console.error(err);
+        showToast("Unable to export file in this browser view.");
+      }
+    }
+
+    // Event Listeners
+    document.getElementById("searchInput").addEventListener("input", e => {
+      searchQuery = e.target.value;
+      renderGrid();
+    });
+
+    document.getElementById("contributorSelect").addEventListener("change", e => {
+      selectedContributor = e.target.value;
+      renderGrid();
+    });
+
+    document.getElementById("resetFiltersBtn").addEventListener("click", resetAllFilters);
+    document.getElementById("emptyResetBtn").addEventListener("click", resetAllFilters);
+    document.getElementById("closeRecipeModalBtn").addEventListener("click", closeRecipeModal);
+    document.getElementById("recipeModal").addEventListener("click", e => {
+      if (e.target.id === "recipeModal") closeRecipeModal();
+    });
+
+    document.getElementById("openAddModalBtn").addEventListener("click", () => {
+      document.getElementById("addRecipeModal").classList.remove("hidden");
+    });
+    document.getElementById("closeAddModalBtn").addEventListener("click", () => {
+      document.getElementById("addRecipeModal").classList.add("hidden");
+    });
+    document.getElementById("cancelAddBtn").addEventListener("click", () => {
+      document.getElementById("addRecipeModal").classList.add("hidden");
+    });
+
+    document.getElementById("addRecipeForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      const originalBtnText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Saving to Family Sheet...";
+
+      const fd = new FormData(e.target);
+      const newRecipe = {
+        id: "custom-" + Date.now(),
+        title: fd.get("title").trim(),
+        contributor: fd.get("contributor").trim(),
+        dateContributed: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+        categories: [fd.get("category")],
+        prepTime: fd.get("prepTime").trim(),
+        cookTime: fd.get("cookTime").trim(),
+        servings: fd.get("servings").trim(),
+        isNew: true,
+        description: fd.get("description").trim(),
+        ingredients: fd.get("ingredients").split("\n").map(s => s.trim()).filter(Boolean),
+        instructions: fd.get("instructions").split("\n").map(s => s.trim()).filter(Boolean),
+        notes: fd.get("notes").split("\n").map(s => s.trim()).filter(Boolean)
+      };
+
+      try {
+        await saveCustomRecipe(newRecipe);
+        e.target.reset();
+        document.getElementById("addRecipeModal").classList.add("hidden");
+        showToast(`Saved "${newRecipe.title}" for the whole family!`);
+      } catch (err) {
+        console.error(err);
+        showToast("Error saving recipe. Please check your internet connection and try again.");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalBtnText;
+      }
+    });
+
+    document.getElementById("exportHtmlBtn").addEventListener("click", exportUpdatedHtml);
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        closeRecipeModal();
+        document.getElementById("addRecipeModal").classList.add("hidden");
+      }
+    });
+
+    // Initialize
+    populateContributors();
+    renderCategories();
+    renderGrid();
+    loadRecipes();
+  </script>
+</body>
+</html>
